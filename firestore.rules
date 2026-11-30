@@ -1,0 +1,522 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn()
+        && isValidId(workspaceId)
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // Entity Validators
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'activeWorkspaceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'activeWorkspaceId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role == 'member'
+        && isValidId(data.activeWorkspaceId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'slug', 'telegramIntegrationMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'slug', 'telegramIntegrationMode', 'createdAt', 'updatedAt'])
+        && data.id == workspaceId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.telegramIntegrationMode in ['demonstration', 'configured']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data, workspaceId, subscriptionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'planId', 'status', 'billingMode', 'monthlyPriceUsd', 'currentPeriodEnd', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'planId', 'status', 'billingMode', 'monthlyPriceUsd', 'currentPeriodEnd', 'createdAt', 'updatedAt'])
+        && data.id == subscriptionId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.planId in ['starter', 'pro', 'business']
+        && data.status in ['test_mode', 'active', 'past_due', 'canceled']
+        && data.billingMode in ['test_mode', 'stripe_live']
+        && (data.monthlyPriceUsd is int || data.monthlyPriceUsd is float) && data.monthlyPriceUsd >= 0 && data.monthlyPriceUsd <= 10000
+        && data.currentPeriodEnd is string && data.currentPeriodEnd.size() >= 1 && data.currentPeriodEnd.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectedAccount(data, workspaceId, accountId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'provider', 'accountIdentifier', 'displayLabel', 'status', 'permissions', 'healthStatus', 'connectedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'provider', 'accountIdentifier', 'displayLabel', 'status', 'permissions', 'healthStatus', 'connectedAt', 'createdAt', 'updatedAt'])
+        && data.id == accountId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.provider in ['telegram_bot_api', 'telegram_public_directory']
+        && data.accountIdentifier is string && data.accountIdentifier.size() >= 2 && data.accountIdentifier.size() <= 100
+        && data.displayLabel is string && data.displayLabel.size() >= 1 && data.displayLabel.size() <= 120
+        && data.status in ['Connected', 'Demonstration', 'Disconnected', 'Attention']
+        && data.permissions is list && data.permissions.size() >= 1 && data.permissions.size() <= 10 && data.permissions[0] is string
+        && data.healthStatus in ['Healthy', 'Degraded', 'Offline']
+        && data.connectedAt is string && data.connectedAt.size() >= 1 && data.connectedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunity(data, workspaceId, communityId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'name', 'username', 'category', 'language', 'estimatedAudienceSize', 'activityLevel', 'similarityScore', 'dataSource', 'saved', 'description', 'discoveredAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'name', 'username', 'category', 'language', 'estimatedAudienceSize', 'activityLevel', 'similarityScore', 'dataSource', 'saved', 'description', 'discoveredAt', 'createdAt', 'updatedAt'])
+        && data.id == communityId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.language is string && data.language.size() >= 2 && data.language.size() <= 40
+        && data.estimatedAudienceSize is int && data.estimatedAudienceSize >= 0 && data.estimatedAudienceSize <= 100000000
+        && data.activityLevel in ['High', 'Medium', 'Low']
+        && data.similarityScore is int && data.similarityScore >= 0 && data.similarityScore <= 100
+        && data.dataSource in ['Demo Dataset', 'Public Directory']
+        && data.saved is bool
+        && data.description is string && data.description.size() <= 1000
+        && data.discoveredAt is string && data.discoveredAt.size() >= 1 && data.discoveredAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiscoveryTask(data, workspaceId, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'seedReference', 'status', 'resultsCount', 'providerMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'seedReference', 'status', 'resultsCount', 'providerMode', 'createdAt', 'updatedAt'])
+        && data.id == taskId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.seedReference is string && data.seedReference.size() >= 2 && data.seedReference.size() <= 140
+        && data.status in ['Queued', 'Running', 'Completed', 'Failed']
+        && data.resultsCount is int && data.resultsCount >= 0 && data.resultsCount <= 10000
+        && data.providerMode in ['demonstration', 'telegram_api']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParserTask(data, workspaceId, taskId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'sourceReference', 'sourceType', 'status', 'sampleLimit', 'collectedCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'sourceReference', 'sourceType', 'status', 'sampleLimit', 'collectedCount', 'createdAt', 'updatedAt'])
+        && data.id == taskId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.sourceReference is string && data.sourceReference.size() >= 2 && data.sourceReference.size() <= 140
+        && data.sourceType in ['Public Channel Metadata', 'Public Post Velocity', 'Public Poll Aggregates']
+        && data.status in ['Queued', 'Running', 'Completed', 'Failed']
+        && data.sampleLimit is int && data.sampleLimit >= 1 && data.sampleLimit <= 5000
+        && data.collectedCount is int && data.collectedCount >= 0 && data.collectedCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompetitor(data, workspaceId, competitorId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'name', 'username', 'category', 'estimatedAudienceSize', 'weeklyGrowthPct', 'postsPerWeek', 'engagementRatePct', 'dataSource', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'name', 'username', 'category', 'estimatedAudienceSize', 'weeklyGrowthPct', 'postsPerWeek', 'engagementRatePct', 'dataSource', 'createdAt', 'updatedAt'])
+        && data.id == competitorId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.estimatedAudienceSize is int && data.estimatedAudienceSize >= 0 && data.estimatedAudienceSize <= 100000000
+        && (data.weeklyGrowthPct is int || data.weeklyGrowthPct is float) && data.weeklyGrowthPct >= -100 && data.weeklyGrowthPct <= 1000
+        && (data.postsPerWeek is int || data.postsPerWeek is float) && data.postsPerWeek >= 0 && data.postsPerWeek <= 2000
+        && (data.engagementRatePct is int || data.engagementRatePct is float) && data.engagementRatePct >= 0 && data.engagementRatePct <= 100
+        && data.dataSource in ['Demo Dataset', 'Public Directory']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysisReport(data, workspaceId, reportId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'title', 'reportType', 'targetUsername', 'summary', 'dataSource', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'title', 'reportType', 'targetUsername', 'summary', 'dataSource', 'createdAt', 'updatedAt'])
+        && data.id == reportId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.reportType in ['Audience Analysis', 'Competitor Research', 'Discovery Export', 'Workflow Summary']
+        && data.targetUsername is string && data.targetUsername.size() >= 1 && data.targetUsername.size() <= 100
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 5000
+        && data.dataSource in ['Demo Dataset', 'Gemini AI', 'Public Directory']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCampaign(data, workspaceId, campaignId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'name', 'objective', 'status', 'targetCount', 'scheduledDate', 'deliveryProgressPct', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'name', 'objective', 'status', 'targetCount', 'scheduledDate', 'deliveryProgressPct', 'createdAt', 'updatedAt'])
+        && data.id == campaignId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.objective is string && data.objective.size() >= 1 && data.objective.size() <= 300
+        && data.status in ['Draft', 'Scheduled', 'Running', 'Paused', 'Completed', 'Failed']
+        && data.targetCount is int && data.targetCount >= 0 && data.targetCount <= 500
+        && data.scheduledDate is string && data.scheduledDate.size() >= 1 && data.scheduledDate.size() <= 64
+        && data.deliveryProgressPct is int && data.deliveryProgressPct >= 0 && data.deliveryProgressPct <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAutomationWorkflow(data, workspaceId, workflowId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'name', 'description', 'enabled', 'steps', 'lastRunStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'name', 'description', 'enabled', 'steps', 'lastRunStatus', 'createdAt', 'updatedAt'])
+        && data.id == workflowId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.description is string && data.description.size() <= 500
+        && data.enabled is bool
+        && data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 12 && data.steps[0] is map
+        && data.lastRunStatus in ['Never', 'Completed', 'Running', 'Failed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkflowExecution(data, workspaceId, executionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'workflowId', 'workflowName', 'status', 'durationMs', 'summary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'workflowId', 'workflowName', 'status', 'durationMs', 'summary', 'createdAt', 'updatedAt'])
+        && data.id == executionId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && isValidId(data.workflowId)
+        && data.workflowName is string && data.workflowName.size() >= 1 && data.workflowName.size() <= 140
+        && data.status in ['Running', 'Completed', 'Failed']
+        && data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000
+        && data.summary is string && data.summary.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, workspaceId, notificationId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'title', 'category', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'title', 'category', 'read', 'createdAt', 'updatedAt'])
+        && data.id == notificationId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category in ['Discovery', 'Campaign', 'Workflow', 'System']
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageRecord(data, workspaceId, recordId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'metricKey', 'usedCount', 'limitCount', 'periodLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'metricKey', 'usedCount', 'limitCount', 'periodLabel', 'createdAt', 'updatedAt'])
+        && data.id == recordId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.metricKey in ['discoveries', 'analyses', 'aiQueries', 'campaigns']
+        && data.usedCount is int && data.usedCount >= 0 && data.usedCount <= 1000000
+        && data.limitCount is int && data.limitCount >= 1 && data.limitCount <= 1000000
+        && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAIConversation(data, workspaceId, conversationId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'title', 'messages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'title', 'messages', 'createdAt', 'updatedAt'])
+        && data.id == conversationId
+        && data.ownerId == request.auth.uid
+        && data.workspaceId == workspaceId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.messages is list && data.messages.size() <= 60
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isVerifiedUser() && isValidId(userId) && isValidUser(incoming(), userId)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeWorkspaceId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Workspaces Collection (Master Tenant Root)
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isVerifiedUser() && isValidId(workspaceId) && isValidWorkspace(incoming(), workspaceId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isVerifiedUser() && isValidId(workspaceId) && isValidWorkspace(incoming(), workspaceId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'telegramIntegrationMode', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+
+      match /subscriptions/{subscriptionId} {
+        allow get: if isValidId(subscriptionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(subscriptionId) && isValidSubscription(incoming(), workspaceId, subscriptionId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(subscriptionId) && isValidSubscription(incoming(), workspaceId, subscriptionId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['planId', 'status', 'billingMode', 'monthlyPriceUsd', 'currentPeriodEnd', 'updatedAt']);
+        allow delete: if isValidId(subscriptionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /connectedAccounts/{accountId} {
+        allow get: if isValidId(accountId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(accountId) && isValidConnectedAccount(incoming(), workspaceId, accountId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(accountId) && isValidConnectedAccount(incoming(), workspaceId, accountId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'healthStatus', 'displayLabel', 'permissions', 'updatedAt']);
+        allow delete: if isValidId(accountId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /communities/{communityId} {
+        allow get: if isValidId(communityId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(communityId) && isValidCommunity(incoming(), workspaceId, communityId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(communityId) && isValidCommunity(incoming(), workspaceId, communityId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['saved', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['description', 'activityLevel', 'estimatedAudienceSize', 'updatedAt'])
+          );
+        allow delete: if isValidId(communityId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /discoveryTasks/{taskId} {
+        allow get: if isValidId(taskId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(taskId) && isValidDiscoveryTask(incoming(), workspaceId, taskId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(taskId) && isValidDiscoveryTask(incoming(), workspaceId, taskId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && !(existing().status in ['Completed', 'Failed'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resultsCount', 'updatedAt']);
+        allow delete: if isValidId(taskId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /parserTasks/{taskId} {
+        allow get: if isValidId(taskId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(taskId) && isValidParserTask(incoming(), workspaceId, taskId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(taskId) && isValidParserTask(incoming(), workspaceId, taskId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && !(existing().status in ['Completed', 'Failed'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'collectedCount', 'updatedAt']);
+        allow delete: if isValidId(taskId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /competitors/{competitorId} {
+        allow get: if isValidId(competitorId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(competitorId) && isValidCompetitor(incoming(), workspaceId, competitorId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(competitorId) && isValidCompetitor(incoming(), workspaceId, competitorId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['estimatedAudienceSize', 'weeklyGrowthPct', 'postsPerWeek', 'engagementRatePct', 'updatedAt']);
+        allow delete: if isValidId(competitorId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /analysisReports/{reportId} {
+        allow get: if isValidId(reportId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(reportId) && isValidAnalysisReport(incoming(), workspaceId, reportId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(reportId) && isValidAnalysisReport(incoming(), workspaceId, reportId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'updatedAt']);
+        allow delete: if isValidId(reportId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /campaigns/{campaignId} {
+        allow get: if isValidId(campaignId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(campaignId) && isValidCampaign(incoming(), workspaceId, campaignId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(campaignId) && isValidCampaign(incoming(), workspaceId, campaignId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && !(existing().status in ['Completed', 'Failed'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveryProgressPct', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'objective', 'targetCount', 'scheduledDate', 'updatedAt'])
+          );
+        allow delete: if isValidId(campaignId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /automationWorkflows/{workflowId} {
+        allow get: if isValidId(workflowId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(workflowId) && isValidAutomationWorkflow(incoming(), workspaceId, workflowId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(workflowId) && isValidAutomationWorkflow(incoming(), workspaceId, workflowId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastRunStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'steps', 'enabled', 'updatedAt'])
+          );
+        allow delete: if isValidId(workflowId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /workflowExecutions/{executionId} {
+        allow get: if isValidId(executionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(executionId) && isValidWorkflowExecution(incoming(), workspaceId, executionId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(executionId) && isValidWorkflowExecution(incoming(), workspaceId, executionId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && !(existing().status in ['Completed', 'Failed'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationMs', 'summary', 'updatedAt']);
+        allow delete: if isValidId(executionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(notificationId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(notificationId) && isValidNotification(incoming(), workspaceId, notificationId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(notificationId) && isValidNotification(incoming(), workspaceId, notificationId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isValidId(notificationId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /usageRecords/{recordId} {
+        allow get: if isValidId(recordId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(recordId) && isValidUsageRecord(incoming(), workspaceId, recordId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(recordId) && isValidUsageRecord(incoming(), workspaceId, recordId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'limitCount', 'updatedAt']);
+        allow delete: if isValidId(recordId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /aiConversations/{conversationId} {
+        allow get: if isValidId(conversationId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(conversationId) && isValidAIConversation(incoming(), workspaceId, conversationId)
+          && incoming().createdAt == request.time && incoming().updatedAt == request.time && isWorkspaceOwner(workspaceId);
+        allow update: if isVerifiedUser() && isValidId(conversationId) && isValidAIConversation(incoming(), workspaceId, conversationId)
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'updatedAt']);
+        allow delete: if isValidId(conversationId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

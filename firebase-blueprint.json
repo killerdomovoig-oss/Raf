@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private authenticated user profile for NEXORA.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["member"] },
+        "activeWorkspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "activeWorkspaceId", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Isolated tenant workspace owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "telegramIntegrationMode": { "type": "string", "enum": ["demonstration", "configured"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "slug", "telegramIntegrationMode", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Workspace subscription tier and billing mode metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "enum": ["starter", "pro", "business"] },
+        "status": { "type": "string", "enum": ["test_mode", "active", "past_due", "canceled"] },
+        "billingMode": { "type": "string", "enum": ["test_mode", "stripe_live"] },
+        "monthlyPriceUsd": { "type": "number" },
+        "currentPeriodEnd": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "planId", "status", "billingMode", "monthlyPriceUsd", "currentPeriodEnd", "createdAt", "updatedAt"]
+    },
+    "ConnectedAccount": {
+      "title": "ConnectedAccount",
+      "description": "Authorized read-only Telegram bot or public connector metadata (never stores passwords or plaintext sessions).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["telegram_bot_api", "telegram_public_directory"] },
+        "accountIdentifier": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "displayLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Connected", "Demonstration", "Disconnected", "Attention"] },
+        "permissions": { "type": "array", "description": "Bounded list of granted read-only permission scopes (max 10)." },
+        "healthStatus": { "type": "string", "enum": ["Healthy", "Degraded", "Offline"] },
+        "connectedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "provider", "accountIdentifier", "displayLabel", "status", "permissions", "healthStatus", "connectedAt", "createdAt", "updatedAt"]
+    },
+    "Community": {
+      "title": "Community",
+      "description": "Discovered or saved Telegram public community record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "language": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "estimatedAudienceSize": { "type": "integer" },
+        "activityLevel": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "similarityScore": { "type": "integer" },
+        "dataSource": { "type": "string", "enum": ["Demo Dataset", "Public Directory"] },
+        "saved": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "discoveredAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "username", "category", "language", "estimatedAudienceSize", "activityLevel", "similarityScore", "dataSource", "saved", "description", "discoveredAt", "createdAt", "updatedAt"]
+    },
+    "DiscoveryTask": {
+      "title": "DiscoveryTask",
+      "description": "Community similarity discovery job.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seedReference": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "status": { "type": "string", "enum": ["Queued", "Running", "Completed", "Failed"] },
+        "resultsCount": { "type": "integer" },
+        "providerMode": { "type": "string", "enum": ["demonstration", "telegram_api"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "seedReference", "status", "resultsCount", "providerMode", "createdAt", "updatedAt"]
+    },
+    "ParserTask": {
+      "title": "ParserTask",
+      "description": "Authorized public Telegram metadata parsing task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceReference": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "sourceType": { "type": "string", "enum": ["Public Channel Metadata", "Public Post Velocity", "Public Poll Aggregates"] },
+        "status": { "type": "string", "enum": ["Queued", "Running", "Completed", "Failed"] },
+        "sampleLimit": { "type": "integer" },
+        "collectedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "sourceReference", "sourceType", "status", "sampleLimit", "collectedCount", "createdAt", "updatedAt"]
+    },
+    "Competitor": {
+      "title": "Competitor",
+      "description": "Tracked competing public Telegram community.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "estimatedAudienceSize": { "type": "integer" },
+        "weeklyGrowthPct": { "type": "number" },
+        "postsPerWeek": { "type": "number" },
+        "engagementRatePct": { "type": "number" },
+        "dataSource": { "type": "string", "enum": ["Demo Dataset", "Public Directory"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "username", "category", "estimatedAudienceSize", "weeklyGrowthPct", "postsPerWeek", "engagementRatePct", "dataSource", "createdAt", "updatedAt"]
+    },
+    "AnalysisReport": {
+      "title": "AnalysisReport",
+      "description": "Audience intelligence or competitor research report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "reportType": { "type": "string", "enum": ["Audience Analysis", "Competitor Research", "Discovery Export", "Workflow Summary"] },
+        "targetUsername": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "dataSource": { "type": "string", "enum": ["Demo Dataset", "Gemini AI", "Public Directory"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "title", "reportType", "targetUsername", "summary", "dataSource", "createdAt", "updatedAt"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Authorized marketing & community partnership campaign.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Draft", "Scheduled", "Running", "Paused", "Completed", "Failed"] },
+        "targetCount": { "type": "integer" },
+        "scheduledDate": { "type": "string", "maxLength": 64 },
+        "deliveryProgressPct": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "objective", "status", "targetCount", "scheduledDate", "deliveryProgressPct", "createdAt", "updatedAt"]
+    },
+    "AutomationWorkflow": {
+      "title": "AutomationWorkflow",
+      "description": "Sequential automation workflow definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 500 },
+        "enabled": { "type": "boolean" },
+        "steps": { "type": "array", "description": "Ordered list of workflow step configs (max 12)." },
+        "lastRunStatus": { "type": "string", "enum": ["Never", "Completed", "Running", "Failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "name", "description", "enabled", "steps", "lastRunStatus", "createdAt", "updatedAt"]
+    },
+    "WorkflowExecution": {
+      "title": "WorkflowExecution",
+      "description": "Execution log for an automation workflow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workflowId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workflowName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "status": { "type": "string", "enum": ["Running", "Completed", "Failed"] },
+        "durationMs": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "workflowId", "workflowName", "status", "durationMs", "summary", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User workspace notification item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Discovery", "Campaign", "Workflow", "System"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "title", "category", "read", "createdAt", "updatedAt"]
+    },
+    "UsageRecord": {
+      "title": "UsageRecord",
+      "description": "Workspace quota and usage tracking counter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "metricKey": { "type": "string", "enum": ["discoveries", "analyses", "aiQueries", "campaigns"] },
+        "usedCount": { "type": "integer" },
+        "limitCount": { "type": "integer" },
+        "periodLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "metricKey", "usedCount", "limitCount", "periodLabel", "createdAt", "updatedAt"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "AI Assistant multi-turn thread history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "messages": { "type": "array", "description": "Bounded list of chat messages (max 60)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "title", "messages", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profile isolated by userId."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Tenant workspaces owned by ownerId."
+    },
+    "/workspaces/{workspaceId}/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Workspace subscription state."
+    },
+    "/workspaces/{workspaceId}/connectedAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/ConnectedAccount" },
+      "description": "Connected authorized Telegram integrations."
+    },
+    "/workspaces/{workspaceId}/communities/{communityId}": {
+      "schema": { "$ref": "#/entities/Community" },
+      "description": "Discovered and bookmarked public Telegram communities."
+    },
+    "/workspaces/{workspaceId}/discoveryTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DiscoveryTask" },
+      "description": "Group finder discovery task queue."
+    },
+    "/workspaces/{workspaceId}/parserTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ParserTask" },
+      "description": "Authorized public metadata parsing jobs."
+    },
+    "/workspaces/{workspaceId}/competitors/{competitorId}": {
+      "schema": { "$ref": "#/entities/Competitor" },
+      "description": "Tracked competitor public communities."
+    },
+    "/workspaces/{workspaceId}/analysisReports/{reportId}": {
+      "schema": { "$ref": "#/entities/AnalysisReport" },
+      "description": "Generated audience and competitor reports."
+    },
+    "/workspaces/{workspaceId}/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Authorized marketing campaigns."
+    },
+    "/workspaces/{workspaceId}/automationWorkflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/AutomationWorkflow" },
+      "description": "Automation workflow definitions."
+    },
+    "/workspaces/{workspaceId}/workflowExecutions/{executionId}": {
+      "schema": { "$ref": "#/entities/WorkflowExecution" },
+      "description": "Workflow execution logs."
+    },
+    "/workspaces/{workspaceId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Workspace notification center records."
+    },
+    "/workspaces/{workspaceId}/usageRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/UsageRecord" },
+      "description": "Plan usage metrics."
+    },
+    "/workspaces/{workspaceId}/aiConversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AIConversation" },
+      "description": "Saved AI Assistant chat threads."
+    }
+  }
+}
